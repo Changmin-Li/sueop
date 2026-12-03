@@ -1,19 +1,24 @@
-# :earth_americas: GDP dashboard template
+# 행렬 탐험실
 
-A simple Streamlit app showing the GDP of different countries in the world.
+학생들이 행렬의 원소를 직접 입력하고 결과를 관찰하며 연산 원리를 익힐 수 있는 Streamlit 학습 앱입니다.
 
-[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://gdp-dashboard-template.streamlit.app/)
+## 실행 방법
 
-### How to run it on your own machine
+1. 의존성을 설치합니다.
 
-1. Install the requirements
-
-   ```
-   $ pip install -r requirements.txt
+   ```bash
+   pip install -r requirements.txt
    ```
 
-2. Run the app
+2. 앱을 실행합니다.
 
+   ```bash
+   streamlit run streamlit_app.py
    ```
-   $ streamlit run streamlit_app.py
-   ```
+
+## 학습 기능
+
+- **덧셈·뺄셈:** 같은 위치의 원소끼리 계산한 두 행렬과 결과 행렬을 나란히 확인합니다.
+- **실수배:** 실수 값을 바꾸면서 행렬의 모든 원소가 어떻게 변하는지 확인합니다.
+- **곱셈:** 행렬 크기를 조절해 곱셈이 가능한 형태를 만들고, 결과의 행과 열을 선택하여 원소별 계산을 살펴봅니다. 선택한 행렬 A의 행과 행렬 B의 열이 강조되며, 대응 원소의 곱과 합이 단계별로 표시됩니다.
+- 행렬 크기는 연산에 맞춰 자동으로 조정되며, 입력 또는 선택을 바꾸면 결과가 즉시 갱신됩니다.

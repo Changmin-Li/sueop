@@ -1,151 +1,295 @@
 import streamlit as st
-import pandas as pd
-import math
-from pathlib import Path
 
-# Set the title and favicon that appear in the Browser's tab bar.
+
 st.set_page_config(
-    page_title='GDP dashboard',
-    page_icon=':earth_americas:', # This is an emoji shortcode. Could be a URL too.
+    page_title="행렬 탐험실",
+    page_icon="🧮",
+    layout="wide",
 )
 
-# -----------------------------------------------------------------------------
-# Declare some useful functions.
-
-@st.cache_data
-def get_gdp_data():
-    """Grab GDP data from a CSV file.
-
-    This uses caching to avoid having to read the file every time. If we were
-    reading from an HTTP endpoint instead of a file, it's a good idea to set
-    a maximum age to the cache with the TTL argument: @st.cache_data(ttl='1d')
+st.markdown(
     """
+    <style>
+    .stApp { background: #f7f8fc; }
+    .hero {
+        padding: 1.6rem 1.8rem; border-radius: 20px; margin: .4rem 0 1.4rem;
+        color: white; background: linear-gradient(120deg, #253b80, #5878dc);
+    }
+    .hero h1 { margin: 0 0 .35rem; font-size: 2rem; }
+    .hero p { margin: 0; color: #e4eaff; font-size: 1.02rem; }
+    .matrix-card {
+        background: white; border: 1px solid #e6e9f2; border-radius: 16px;
+        padding: 1rem 1.2rem 1.2rem; box-shadow: 0 4px 14px #253b800d;
+    }
+    .matrix-title { color: #34446f; font-size: 1rem; font-weight: 700; margin-bottom: .8rem; }
+    table.matrix { border-collapse: separate; border-spacing: 5px; margin: 0 auto; }
+    .matrix td, .matrix th {
+        min-width: 46px; height: 40px; text-align: center; padding: 4px 8px;
+        border-radius: 8px; color: #28334f; background: #f0f3fa;
+        font-variant-numeric: tabular-nums;
+    }
+    .matrix th { background: transparent; color: #929ab0; font-size: .75rem; font-weight: 500; }
+    .matrix td.selected-row { background: #dce8ff; color: #254da4; font-weight: 700; }
+    .matrix td.selected-col { background: #ffedc7; color: #8a5a00; font-weight: 700; }
+    .matrix td.selected-cell { background: #d9f3e7; color: #17643e; font-weight: 800; }
+    .equation-card {
+        padding: 1.1rem 1.25rem; border-radius: 14px; background: #fff;
+        border: 1px solid #e6e9f2; line-height: 2.3; overflow-x: auto;
+    }
+    .term {
+        display: inline-block; white-space: nowrap; padding: .12rem .45rem;
+        margin: .1rem .08rem; border-radius: 7px; background: #f0f3fa;
+        color: #34446f; font-weight: 650;
+    }
+    .term strong { color: #5571c9; }
+    .result-number { color: #17643e; font-size: 1.3rem; font-weight: 800; }
+    .hint { color: #66718d; font-size: .93rem; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
-    # Instead of a CSV on disk, you could read from an HTTP endpoint here too.
-    DATA_FILENAME = Path(__file__).parent/'data/gdp_data.csv'
-    raw_gdp_df = pd.read_csv(DATA_FILENAME)
 
-    MIN_YEAR = 1960
-    MAX_YEAR = 2022
+def matrix_editor(name: str, rows: int, cols: int) -> list[list[float]]:
+    """Render editable matrix entries and return their current values."""
+    values = []
+    for row in range(rows):
+        columns = st.columns(cols)
+        current_row = []
+        for col, column in enumerate(columns):
+            default_value = row * cols + col + 1 + (4 if name == "B" else 0)
+            with column:
+                current_row.append(
+                    st.number_input(
+                        f"{name}₍{row + 1},{col + 1}₎",
+                        value=float(default_value),
+                        step=1.0,
+                        format="%.2f",
+                        key=f"matrix_{name}_{row}_{col}",
+                        label_visibility="visible",
+                    )
+                )
+        values.append(current_row)
+    return values
 
-    # The data above has columns like:
-    # - Country Name
-    # - Country Code
-    # - [Stuff I don't care about]
-    # - GDP for 1960
-    # - GDP for 1961
-    # - GDP for 1962
-    # - ...
-    # - GDP for 2022
-    #
-    # ...but I want this instead:
-    # - Country Name
-    # - Country Code
-    # - Year
-    # - GDP
-    #
-    # So let's pivot all those year-columns into two: Year and GDP
-    gdp_df = raw_gdp_df.melt(
-        ['Country Code'],
-        [str(x) for x in range(MIN_YEAR, MAX_YEAR + 1)],
-        'Year',
-        'GDP',
+
+def render_matrix(
+    name: str,
+    matrix: list[list[float]],
+    highlight_row: int | None = None,
+    highlight_col: int | None = None,
+    highlight_cell: tuple[int, int] | None = None,
+) -> None:
+    """Display a matrix as a compact, optionally highlighted table."""
+    rows, cols = len(matrix), len(matrix[0])
+    html = ['<div class="matrix-card">', f'<div class="matrix-title">{name}</div>']
+    html.append('<table class="matrix"><thead><tr><th></th>')
+    html.extend(f"<th>{col + 1}</th>" for col in range(cols))
+    html.append("</tr></thead><tbody>")
+    for row, values in enumerate(matrix):
+        html.append(f"<tr><th>{row + 1}</th>")
+        for col, value in enumerate(values):
+            classes = []
+            if highlight_row == row:
+                classes.append("selected-row")
+            if highlight_col == col:
+                classes.append("selected-col")
+            if highlight_cell == (row, col):
+                classes = ["selected-cell"]
+            class_attr = f' class="{" ".join(classes)}"' if classes else ""
+            html.append(f"<td{class_attr}>{value:g}</td>")
+        html.append("</tr>")
+    html.append("</tbody></table></div>")
+    st.markdown("".join(html), unsafe_allow_html=True)
+
+
+def format_number(value: float) -> str:
+    return f"{value:g}"
+
+
+st.markdown(
+    """
+    <div class="hero">
+      <h1>🧮 행렬 탐험실</h1>
+      <p>숫자를 바꾸고 결과를 관찰하며, 행렬 연산이 어떻게 만들어지는지 직접 탐험해 보세요.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+with st.sidebar:
+    st.header("연산 설정")
+    operation = st.radio(
+        "어떤 연산을 해볼까요?",
+        ["덧셈", "뺄셈", "실수배", "곱셈"],
+        index=3,
+    )
+    st.divider()
+    st.subheader("행렬 크기")
+    rows_a = st.number_input("A의 행 수", min_value=1, max_value=4, value=2, step=1)
+    cols_a = st.number_input("A의 열 수", min_value=1, max_value=4, value=2, step=1)
+    if operation == "곱셈":
+        cols_b = st.number_input("B의 열 수", min_value=1, max_value=4, value=2, step=1)
+        st.caption(f"A는 {rows_a}×{cols_a}, B는 {cols_a}×{cols_b}입니다.")
+    else:
+        cols_b = cols_a
+        st.caption(f"A와 B의 크기는 모두 {rows_a}×{cols_a}입니다.")
+
+rows_a, cols_a, cols_b = int(rows_a), int(cols_a), int(cols_b)
+rows_b = cols_a if operation == "곱셈" else rows_a
+
+if operation == "곱셈":
+    st.markdown(
+        '<p class="hint">곱셈 규칙: 앞 행렬의 열 수와 뒤 행렬의 행 수가 같아야 합니다. '
+        f'현재는 ({rows_a}×{cols_a}) · ({rows_b}×{cols_b})입니다.</p>',
+        unsafe_allow_html=True,
     )
 
-    # Convert years from string to integers
-    gdp_df['Year'] = pd.to_numeric(gdp_df['Year'])
+matrix_columns = st.columns(2 if operation != "실수배" else 1, gap="large")
+with matrix_columns[0]:
+    st.subheader("행렬 A")
+    matrix_a = matrix_editor("A", rows_a, cols_a)
 
-    return gdp_df
+matrix_b = None
+if operation != "실수배":
+    with matrix_columns[1]:
+        st.subheader("행렬 B")
+        matrix_b = matrix_editor("B", rows_b, cols_b)
 
-gdp_df = get_gdp_data()
+st.divider()
 
-# -----------------------------------------------------------------------------
-# Draw the actual page
+if operation == "덧셈":
+    result = [
+        [matrix_a[row][col] + matrix_b[row][col] for col in range(cols_a)]
+        for row in range(rows_a)
+    ]
+    st.subheader("A + B")
+    st.markdown(
+        '<p class="hint">같은 위치에 있는 두 원소끼리 더합니다. '
+        '예를 들어 결과의 (i, j) 원소는 Aᵢⱼ + Bᵢⱼ입니다.</p>',
+        unsafe_allow_html=True,
+    )
+    result_columns = st.columns(3)
+    for column, (name, matrix) in zip(
+        result_columns, [("행렬 A", matrix_a), ("행렬 B", matrix_b), ("합 A + B", result)]
+    ):
+        with column:
+            render_matrix(name, matrix)
 
-# Set the title that appears at the top of the page.
-'''
-# :earth_americas: GDP dashboard
+elif operation == "뺄셈":
+    result = [
+        [matrix_a[row][col] - matrix_b[row][col] for col in range(cols_a)]
+        for row in range(rows_a)
+    ]
+    st.subheader("A − B")
+    st.markdown(
+        '<p class="hint">같은 위치에 있는 원소끼리 빼며, 결과의 (i, j) 원소는 Aᵢⱼ − Bᵢⱼ입니다.</p>',
+        unsafe_allow_html=True,
+    )
+    result_columns = st.columns(3)
+    for column, (name, matrix) in zip(
+        result_columns, [("행렬 A", matrix_a), ("행렬 B", matrix_b), ("차 A − B", result)]
+    ):
+        with column:
+            render_matrix(name, matrix)
 
-Browse GDP data from the [World Bank Open Data](https://data.worldbank.org/) website. As you'll
-notice, the data only goes to 2022 right now, and datapoints for certain years are often missing.
-But it's otherwise a great (and did I mention _free_?) source of data.
-'''
+elif operation == "실수배":
+    scalar = st.number_input(
+        "실수 k", value=2.0, step=0.5, format="%.2f", key="scalar"
+    )
+    result = [[scalar * value for value in row] for row in matrix_a]
+    st.subheader(f"{format_number(scalar)}A")
+    st.markdown(
+        '<p class="hint">행렬의 모든 원소에 같은 실수 k를 곱합니다. '
+        '왼쪽 숫자를 바꾸면 모든 결과 원소에 즉시 반영됩니다.</p>',
+        unsafe_allow_html=True,
+    )
+    result_columns = st.columns(2)
+    for column, (name, matrix) in zip(
+        result_columns, [("행렬 A", matrix_a), (f"{format_number(scalar)}A", result)]
+    ):
+        with column:
+            render_matrix(name, matrix)
 
-# Add some spacing
-''
-''
+else:
+    result = [
+        [
+            sum(matrix_a[row][inner] * matrix_b[inner][col] for inner in range(cols_a))
+            for col in range(cols_b)
+        ]
+        for row in range(rows_a)
+    ]
+    st.subheader("A · B")
+    st.markdown(
+        '<p class="hint">A의 한 행과 B의 한 열에서 같은 순서의 원소끼리 곱한 뒤, '
+        '그 값을 모두 더해 결과 원소 하나를 구합니다.</p>',
+        unsafe_allow_html=True,
+    )
+    result_columns = st.columns(3)
+    with result_columns[0]:
+        render_matrix("행렬 A · 선택한 행 강조", matrix_a)
+    with result_columns[1]:
+        render_matrix("행렬 B · 선택한 열 강조", matrix_b)
+    with result_columns[2]:
+        render_matrix("곱 A · B", result)
 
-min_value = gdp_df['Year'].min()
-max_value = gdp_df['Year'].max()
-
-from_year, to_year = st.slider(
-    'Which years are you interested in?',
-    min_value=min_value,
-    max_value=max_value,
-    value=[min_value, max_value])
-
-countries = gdp_df['Country Code'].unique()
-
-if not len(countries):
-    st.warning("Select at least one country")
-
-selected_countries = st.multiselect(
-    'Which countries would you like to view?',
-    countries,
-    ['DEU', 'FRA', 'GBR', 'BRA', 'MEX', 'JPN'])
-
-''
-''
-''
-
-# Filter the data
-filtered_gdp_df = gdp_df[
-    (gdp_df['Country Code'].isin(selected_countries))
-    & (gdp_df['Year'] <= to_year)
-    & (from_year <= gdp_df['Year'])
-]
-
-st.header('GDP over time', divider='gray')
-
-''
-
-st.line_chart(
-    filtered_gdp_df,
-    x='Year',
-    y='GDP',
-    color='Country Code',
-)
-
-''
-''
-
-
-first_year = gdp_df[gdp_df['Year'] == from_year]
-last_year = gdp_df[gdp_df['Year'] == to_year]
-
-st.header(f'GDP in {to_year}', divider='gray')
-
-''
-
-cols = st.columns(4)
-
-for i, country in enumerate(selected_countries):
-    col = cols[i % len(cols)]
-
-    with col:
-        first_gdp = first_year[first_year['Country Code'] == country]['GDP'].iat[0] / 1000000000
-        last_gdp = last_year[last_year['Country Code'] == country]['GDP'].iat[0] / 1000000000
-
-        if math.isnan(first_gdp):
-            growth = 'n/a'
-            delta_color = 'off'
-        else:
-            growth = f'{last_gdp / first_gdp:,.2f}x'
-            delta_color = 'normal'
-
-        st.metric(
-            label=f'{country} GDP',
-            value=f'{last_gdp:,.0f}B',
-            delta=growth,
-            delta_color=delta_color
+    st.markdown("#### 곱셈 과정 살펴보기")
+    selector_columns = st.columns(2)
+    with selector_columns[0]:
+        selected_row = st.selectbox(
+            "결과의 행 i 선택",
+            range(rows_a),
+            format_func=lambda index: f"{index + 1}행",
+            key="product_row",
         )
+    with selector_columns[1]:
+        selected_col = st.selectbox(
+            "결과의 열 j 선택",
+            range(cols_b),
+            format_func=lambda index: f"{index + 1}열",
+            key="product_col",
+        )
+
+    highlighted_columns = st.columns(3)
+    with highlighted_columns[0]:
+        render_matrix(
+            f"A의 {selected_row + 1}행을 선택",
+            matrix_a,
+            highlight_row=selected_row,
+        )
+    with highlighted_columns[1]:
+        render_matrix(
+            f"B의 {selected_col + 1}열을 선택",
+            matrix_b,
+            highlight_col=selected_col,
+        )
+    with highlighted_columns[2]:
+        render_matrix(
+            "결과에서 계산할 원소",
+            result,
+            highlight_cell=(selected_row, selected_col),
+        )
+
+    terms = []
+    products = []
+    for inner in range(cols_a):
+        left = matrix_a[selected_row][inner]
+        right = matrix_b[inner][selected_col]
+        terms.append(
+            f'<span class="term"><strong>{format_number(left)}</strong> × '
+            f'<strong>{format_number(right)}</strong></span>'
+        )
+        products.append(format_number(left * right))
+    expression = " + ".join(terms)
+    product_sum = " + ".join(products)
+    value = result[selected_row][selected_col]
+    st.markdown(
+        f'<div class="equation-card">'
+        f'<strong>결과 원소 ({selected_row + 1}, {selected_col + 1})</strong><br>'
+        f'{expression}<br>'
+        f'= {product_sum} = <span class="result-number">{format_number(value)}</span>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+st.caption("행렬 탐험실 · 값을 직접 바꾸고, 연산의 규칙을 눈으로 확인해 보세요.")
